@@ -98,6 +98,87 @@ jobs:
           if checked_declarations("- [ ] " + REQUIRED[0]):
               fail("Falha no teste de declaração não marcada.")
 
+          # Somente estas Actions, nos respectivos workflows, podem receber
+          # atualizações automáticas de SHA. O workflow de aceite fica excluído.
+          WORKFLOW_ACTIONS = {
+              ".github/workflows/publicar-livro.yml": {
+                  "actions/download-artifact", "actions/upload-artifact",
+              },
+              ".github/workflows/validar-livro.yml": {"actions/upload-artifact"},
+              ".github/workflows/validar-documentacao.yml": {
+                  "DavidAnson/markdownlint-cli2-action",
+              },
+          }
+          PIN = re.compile(
+              r"([ ]+uses: )([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)"
+              r"@([0-9a-f]{40}) # v[0-9]+\.[0-9]+\.[0-9]+"
+          )
+
+          def workflow_pin_update(file):
+              actions = WORKFLOW_ACTIONS.get(file["filename"])
+              patch = file.get("patch")
+              if not actions or not patch or file["status"] != "modified":
+                  return False
+              if file["additions"] != file["deletions"] or not file["additions"]:
+                  return False
+              lines = patch.splitlines()
+              index = count = 0
+              in_hunk = False
+              while index < len(lines):
+                  line = lines[index]
+                  if line.startswith("@@ "):
+                      in_hunk = True
+                  elif not in_hunk:
+                      return False
+                  elif line.startswith(" "):
+                      pass
+                  elif line.startswith("-"):
+                      if index + 1 >= len(lines) or not lines[index + 1].startswith("+"):
+                          return False
+                      old = PIN.fullmatch(line[1:])
+                      new = PIN.fullmatch(lines[index + 1][1:])
+                      if (not old or not new or old.group(2) not in actions
+                              or old.group(1, 2) != new.group(1, 2)
+                              or old.group(3) == new.group(3)):
+                          return False
+                      count += 1
+                      index += 1
+                  else:
+                      return False
+                  index += 1
+              # Falha fechada se a API omitir parte do patch.
+              return count == file["additions"]
+
+          # Regressões: SHA fixo, mesma Action, sem alterações de execução,
+          # permissões, arquivos novos, patch incompleto ou do próprio gate.
+          def test_workflow_pin_update():
+              old = "        uses: actions/upload-artifact@" + "a" * 40 + " # v4.6.2"
+              new = "        uses: actions/upload-artifact@" + "b" * 40 + " # v7.0.2"
+              fixture = {
+                  "filename": ".github/workflows/validar-livro.yml",
+                  "status": "modified", "additions": 1, "deletions": 1,
+                  "patch": "@@ -1 +1 @@\n-" + old + "\n+" + new,
+              }
+              if not workflow_pin_update(fixture):
+                  fail("Falha no teste de atualização de SHA de Action.")
+              invalid = (
+                  {"filename": ".github/workflows/validar-termos-contribuicao.yml"},
+                  {"status": "added"},
+                  {"patch": None},
+                  {"additions": 2, "deletions": 2},
+                  {"patch": fixture["patch"] + "\n+        run: echo unexpected"},
+                  {"patch": fixture["patch"].replace("+" + new, "+" + new.replace(
+                      "actions/upload-artifact", "actions/download-artifact"))},
+                  {"patch": fixture["patch"].replace("b" * 40, "main")},
+                  {"patch": fixture["patch"].replace("+" + new, "+  " + new)},
+                  {"patch": fixture["patch"].replace("+" + new, "+" + old)},
+              )
+              for override in invalid:
+                  if workflow_pin_update({**fixture, **override}):
+                      fail("Falha no teste de bloqueio de alteração de workflow.")
+
+          test_workflow_pin_update()
+
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
           repo = os.environ["GITHUB_REPOSITORY"]
           number = int(event["pull_request"]["number"])
@@ -116,11 +197,30 @@ jobs:
                   "exemplos/Directory.Packages.props", "package.json",
                   "package-lock.json", "global.json",
               }
-              if (changed and len(changed) == pr["changed_files"]
-                      and all(f["filename"] in allowed and f["status"] == "modified"
-                              for f in changed)):
-                  print("Dependabot: exceção restrita a arquivos de dependências.")
-                  sys.exit(0)
+              if changed and len(changed) == pr["changed_files"]:
+                  has_workflow = any(f["filename"] in WORKFLOW_ACTIONS for f in changed)
+                  valid = all(
+                      (f["filename"] in allowed and f["status"] == "modified")
+                      or workflow_pin_update(f) for f in changed
+                  )
+                  if valid and has_workflow:
+                      commits = [c for page in api(
+                          f"repos/{repo}/pulls/{number}/commits?per_page=100"
+                      ) for c in page]
+                      valid = (
+                          (pr["head"].get("repo") or {}).get("full_name") == repo
+                          and bool(commits) and len(commits) == pr["commits"]
+                          and all(
+                              (c.get("author") or {}).get("id") == 49699333
+                              and (c.get("author") or {}).get("login") == "dependabot[bot]"
+                              and (c.get("author") or {}).get("type") == "Bot"
+                              and c["commit"].get("verification", {}).get("verified") is True
+                              for c in commits
+                          )
+                      )
+                  if valid:
+                      print("Dependabot: exceção restrita a dependências e SHAs autorizados.")
+                      sys.exit(0)
               fail("Dependabot: alteração fora do escopo da exceção. Revisão necessária.")
 
           checked = checked_declarations(pr.get("body"))
