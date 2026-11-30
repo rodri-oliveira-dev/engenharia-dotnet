@@ -121,7 +121,10 @@ jobs:
                   return False
               if file["additions"] != file["deletions"] or not file["additions"]:
                   return False
-              lines = patch.splitlines()
+              # O diff usa LF; não interprete CR ou separadores Unicode como linhas.
+              if "\r" in patch:
+                  return False
+              lines = patch.split("\n")
               index = count = 0
               in_hunk = False
               while index < len(lines):
@@ -165,6 +168,8 @@ jobs:
                   {"filename": ".github/workflows/validar-termos-contribuicao.yml"},
                   {"status": "added"},
                   {"patch": None},
+                  {"patch": fixture["patch"] + "\r unexpected"},
+                  {"patch": fixture["patch"] + "\u2028 unexpected"},
                   {"additions": 2, "deletions": 2},
                   {"patch": fixture["patch"] + "\n+        run: echo unexpected"},
                   {"patch": fixture["patch"].replace("+" + new, "+" + new.replace(
@@ -179,6 +184,77 @@ jobs:
 
           test_workflow_pin_update()
 
+          def official_dependabot(identity):
+              return (
+                  (identity or {}).get("id") == 49699333
+                  and (identity or {}).get("login") == "dependabot[bot]"
+                  and (identity or {}).get("type") == "Bot"
+              )
+
+          def github_signed_dependabot(commit, signature):
+              # A autoria do Git é declarativa. O caso legítimo do Dependabot
+              # usa o committer web-flow e a chave de assinatura do GitHub.
+              committer = commit.get("committer") or {}
+              verification = (commit.get("commit") or {}).get("verification") or {}
+              return (
+                  official_dependabot(commit.get("author"))
+                  and committer.get("id") == 19864447
+                  and committer.get("login") == "web-flow"
+                  and verification.get("verified") is True
+                  and verification.get("reason") == "valid"
+                  and (signature or {}).get("isValid") is True
+                  and (signature or {}).get("wasSignedByGitHub") is True
+              )
+
+          def github_signature(repo, sha):
+              owner, name = repo.split("/", 1)
+              query = """
+                  query($owner: String!, $name: String!, $oid: GitObjectID!) {
+                      repository(owner: $owner, name: $name) {
+                          object(oid: $oid) {
+                              ... on Commit {
+                                  oid
+                                  signature { isValid wasSignedByGitHub }
+                              }
+                          }
+                      }
+                  }
+              """
+              result = subprocess.run(
+                  ["gh", "api", "graphql", "-f", f"query={query}",
+                   "-f", f"owner={owner}", "-f", f"name={name}", "-f", f"oid={sha}"],
+                  check=True, capture_output=True, text=True,
+              )
+              response = json.loads(result.stdout)
+              if response.get("errors"):
+                  return None
+              obj = ((response.get("data") or {}).get("repository") or {}).get("object") or {}
+              return obj.get("signature") if obj.get("oid") == sha else None
+
+          def test_github_signed_dependabot():
+              fixture = {
+                  "author": {"id": 49699333, "login": "dependabot[bot]", "type": "Bot"},
+                  "committer": {"id": 19864447, "login": "web-flow"},
+                  "commit": {"verification": {"verified": True, "reason": "valid"}},
+              }
+              signature = {"isValid": True, "wasSignedByGitHub": True}
+              if not github_signed_dependabot(fixture, signature):
+                  fail("Falha no teste de assinatura legítima do Dependabot.")
+              human = {"id": 123, "login": "human", "type": "User"}
+              invalid = (
+                  ({**fixture, "committer": human}, signature),
+                  ({**fixture, "author": human}, signature),
+                  (fixture, {"isValid": True, "wasSignedByGitHub": False}),
+                  (fixture, {"isValid": False, "wasSignedByGitHub": True}),
+                  (fixture, None),
+                  ({**fixture, "commit": {"verification": {"verified": False}}}, signature),
+              )
+              for commit, sig in invalid:
+                  if github_signed_dependabot(commit, sig):
+                      fail("Falha no teste de bloqueio de assinatura não autorizada.")
+
+          test_github_signed_dependabot()
+
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
           repo = os.environ["GITHUB_REPOSITORY"]
           number = int(event["pull_request"]["number"])
@@ -189,8 +265,7 @@ jobs:
 
           # A automação oficial não fornece aceite pessoal. Limite a exceção
           # a alterações de dependências; o restante exige revisão humana.
-          if (author["login"] == "dependabot[bot]" and author["id"] == 49699333
-                  and author["type"] == "Bot"):
+          if official_dependabot(author):
               changed = [f for page in api(f"repos/{repo}/pulls/{number}/files?per_page=100")
                          for f in page]
               allowed = {
@@ -211,14 +286,16 @@ jobs:
                           (pr["head"].get("repo") or {}).get("full_name") == repo
                           and bool(commits) and len(commits) == pr["commits"]
                           and all(
-                              (c.get("author") or {}).get("id") == 49699333
-                              and (c.get("author") or {}).get("login") == "dependabot[bot]"
-                              and (c.get("author") or {}).get("type") == "Bot"
-                              and c["commit"].get("verification", {}).get("verified") is True
+                              github_signed_dependabot(c, github_signature(repo, c["sha"]))
                               for c in commits
                           )
                       )
                   if valid:
+                      # Não conceda a exceção se o PR mudou durante a inspeção.
+                      current = api(f"repos/{repo}/pulls/{number}")[0]
+                      if (current["head"]["sha"] != pr["head"]["sha"]
+                              or current["base"]["sha"] != pr["base"]["sha"]):
+                          fail("O PR mudou durante a validação. Execute novamente.")
                       print("Dependabot: exceção restrita a dependências e SHAs autorizados.")
                       sys.exit(0)
               fail("Dependabot: alteração fora do escopo da exceção. Revisão necessária.")
