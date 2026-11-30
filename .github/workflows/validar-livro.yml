@@ -63,7 +63,7 @@ jobs:
 
       - name: Disponibilizar PDF para revisão
         if: ${{ !cancelled() && hashFiles('dist/livro/engenharia-dotnet.pdf') != '' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: engenharia-dotnet-livro
           path: dist/livro/engenharia-dotnet.pdf
@@ -72,7 +72,7 @@ jobs:
 
       - name: Disponibilizar EPUB para revisão
         if: ${{ !cancelled() && hashFiles('dist/livro/engenharia-dotnet.epub') != '' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: engenharia-dotnet-epub
           path: dist/livro/engenharia-dotnet.epub
@@ -94,7 +94,7 @@ jobs:
 
       - name: Disponibilizar amostras para revisão visual
         if: ${{ !cancelled() && steps.amostras.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: engenharia-dotnet-amostras
           path: ${{ runner.temp }}/livro-amostras/
