@@ -30,6 +30,6 @@ para aproximar fundamentos técnicos das decisões que surgem na prática.
 
 ## Acompanhe seu trabalho
 
-- [Portfólio profissional](https://rodri-oliveira-dev.github.io/)
+- [Portfólio profissional](https://rodrioliveira.com/)
 - [GitHub](https://github.com/rodri-oliveira-dev)
 - [LinkedIn](https://www.linkedin.com/in/rodri-oliveira-dev/)
