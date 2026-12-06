@@ -191,7 +191,7 @@ class LivroTests(unittest.TestCase):
         self.assertEqual(document["blocks"][0]["c"][0], 1)
         self.assertEqual(sum(h["c"][0] == 1 for h in book.nodes(
             document["blocks"], "Header")), 1)
-        self.assertIn("https://rodri-oliveira-dev.github.io/", list(
+        self.assertIn("https://rodrioliveira.com/", list(
             book.links(document["blocks"])))
 
     def test_epub_compartilha_conteudo_sem_alterar_payload_pdf(self):
