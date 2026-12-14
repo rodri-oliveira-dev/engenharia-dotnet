@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0.100-resolute AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101-resolute AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
@@ -16,7 +16,7 @@ RUN dotnet publish "exemplos/c27-c28-observabilidade/C27C28.Observabilidade.cspr
     --output /app/publish \
     /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0.0-resolute-chiseled-extra AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1-resolute-chiseled-extra AS final
 WORKDIR /app
 
 ENV ASPNETCORE_ENVIRONMENT=Production \
