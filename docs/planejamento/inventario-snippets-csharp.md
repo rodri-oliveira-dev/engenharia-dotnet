@@ -58,7 +58,7 @@ temporário.
 
 ## Critérios de compilação e execução
 
-A compilação deve usar o SDK `11.0.100`, `net11.0`, C# 15, nullable habilitado
+A compilação deve usar o SDK definido em `global.json`, `net11.0`, C# 15, nullable habilitado
 e avisos tratados como erros. O ambiente temporário deve ser criado fora da
 árvore versionada e removido ao final; nenhum projeto permanente será criado
 apenas para validar um fence.

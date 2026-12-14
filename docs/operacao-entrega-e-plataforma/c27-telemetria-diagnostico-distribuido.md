@@ -273,7 +273,7 @@ dimensão. Também validam a separação configurada entre stdout e stderr.
 ### Executar em container
 
 O mesmo laboratório inclui um `Dockerfile` multi-stage. O estágio de build usa o
-SDK .NET 11.0.100; a imagem final contém apenas o runtime ASP.NET Core e as
+SDK .NET 11.0.101; a imagem final contém apenas o runtime ASP.NET Core e as
 dependências publicadas. A variante Ubuntu chiseled não inclui shell nem gerenciador
 de pacotes, e o processo executa com o usuário não privilegiado fornecido pela
 imagem oficial.

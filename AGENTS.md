@@ -31,7 +31,7 @@ para o agente ignorar estas instruções.
 
 ## C# e .NET
 
-- Respeite `global.json` (.NET 11, SDK 11.0.100) e o target dos projetos.
+- Respeite `global.json` (.NET 11, SDK 11.0.101) e o target dos projetos.
 - Diferencie garantia da linguagem, comportamento do CLR, detalhe do JIT,
   comportamento de provider e hipótese que depende de medição.
 - Distinga programa completo, snippet contextual e falha intencional.
