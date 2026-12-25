@@ -8,7 +8,7 @@
 > **Pré-requisitos:** [C01 — Tipos, identidade e modelagem em C#](c01-tipos-identidade-modelagem.md)
 > e [C03 — Coleções, LINQ e execução diferida](c03-colecoes-linq-execucao-diferida.md).
 >
-> **Última revisão:** 2026-11-18
+> **Última revisão:** 2026-12-25
 
 Otimização útil começa por uma restrição observada: latência fora do objetivo,
 CPU saturada, taxa de alocação elevada, pausas do Garbage Collector (GC) ou
@@ -151,7 +151,7 @@ static async Task<byte> LerAsync(ReadOnlyMemory<byte> dados)
 }
 ```
 
-O laboratório compila com o SDK .NET 10 e a versão de C# correspondente. Uma
+O laboratório compila com o SDK .NET 11 e C# 15. Uma
 biblioteca que também suporta compiladores anteriores precisa manter código
 compatível com a menor versão declarada.
 
@@ -188,6 +188,9 @@ O parser convencional é direto:
 <!-- snippet-csharp: id=c04-04; categoria=contexto -->
 ```csharp
 var partes = linha.Split('|');
+if (partes.Length != 3)
+    throw new FormatException("A linha deve ter três campos.");
+
 return new Medicao(
     int.Parse(partes[0], CultureInfo.InvariantCulture),
     decimal.Parse(partes[1], CultureInfo.InvariantCulture),
@@ -203,6 +206,10 @@ ReadOnlySpan<char> dados = linha;
 var primeiro = dados.IndexOf('|');
 var ultimo = dados.LastIndexOf('|');
 
+if (primeiro < 0 || ultimo <= primeiro ||
+    dados[(primeiro + 1)..ultimo].IndexOf('|') >= 0)
+    throw new FormatException("A linha deve ter três campos.");
+
 var id = dados[..primeiro];
 var valor = dados[(primeiro + 1)..ultimo];
 var valida = dados[(ultimo + 1)..];
@@ -217,10 +224,17 @@ O problema abordado são substrings e array temporários em um parser executado
 com alta frequência. Os slices referenciam a linha original e reduzem essas
 alocações intermediárias. Em contrapartida, o código precisa validar posições e
 fica mais detalhado; o ganho depende do volume, do formato e do custo restante.
+Os dois parsers exigem exatamente dois separadores e usam os mesmos formatos
+de leitura de campos. Não ignore campos excedentes: isso mudaria o contrato
+da versão otimizada. Campos ausentes, vazios ou inválidos geram
+`FormatException`; valores numéricos fora do intervalo geram
+`OverflowException` quando essa for a falha de parsing.
 
 A alternativa se justifica após um perfil apontar esse parser como fonte
 relevante de alocações ou CPU. Para configuração lida uma vez, `Split` pode ser a
-opção mais legível. Os testes verificam equivalência funcional; somente o
+opção mais legível. Os testes verificam equivalência funcional para entradas
+válidas e rejeição equivalente de entradas inválidas, inclusive separadores
+excedentes, campos vazios e valores numéricos fora do intervalo. Somente o
 benchmark separado compara tempo e alocação.
 
 ## Exemplo E: reduzir alocações e reutilizar buffers
@@ -298,7 +312,7 @@ o JIT pode fazer durante uma execução longa.
 O modelo de publicação Native AOT suportado pelo SDK foi introduzido no .NET 7,
 inicialmente concentrado em aplicações console; o suporte do ASP.NET Core foi
 adicionado no .NET 8 e continua sujeito ao subconjunto compatível do framework.
-O laboratório fixa .NET 10, portanto essas versões mínimas servem para avaliar
+O laboratório fixa .NET 11, portanto essas versões mínimas servem para avaliar
 backports, não para alterar seu target atual.
 
 Native AOT não é uma opção superior por definição. Uma API ASP.NET Core com

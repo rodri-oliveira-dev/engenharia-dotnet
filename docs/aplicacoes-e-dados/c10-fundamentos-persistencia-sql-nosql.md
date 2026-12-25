@@ -8,7 +8,7 @@
 >
 > **Pré-requisitos:** [C01 — Tipos, identidade e modelagem em C#](../linguagem-e-runtime/c01-tipos-identidade-modelagem.md).
 >
-> **Última revisão:** 2026-11-18
+> **Última revisão:** 2026-12-25
 
 Persistir não é apenas serializar objetos. O banco precisa representar
 identidade e relações, rejeitar estados inválidos, coordenar acessos concorrentes,
@@ -260,16 +260,39 @@ CREATE INDEX ix_pedido_aberto_criado
 ```
 
 O predicado da consulta precisa ser compatível com a estrutura. Envolver a
-coluna em função pode impedir o acesso direto por um índice simples:
+coluna em função pode impedir o acesso direto por um índice simples. Para a
+coluna `timestamptz` do laboratório, defina primeiro qual fuso determina o
+dia de negócio. O intervalo semiaberto abaixo calcula cada limite a partir
+da meia-noite local, inclusive em fusos com mudança de horário:
 
 ```sql
--- O índice comum em criado_em pode atender esta faixa.
-WHERE criado_em >= TIMESTAMPTZ '2026-11-18 00:00:00-03'
-  AND criado_em <  TIMESTAMPTZ '2026-11-19 00:00:00-03'
-
--- Esta transformação pode exigir índice de expressão específico.
-WHERE criado_em::date = DATE '2026-11-18'
+-- Um índice comum em criado_em pode atender esta faixa.
+WHERE criado_em >= (TIMESTAMP '2026-03-01 00:00:00'
+                     AT TIME ZONE 'America/Sao_Paulo')
+  AND criado_em <  (TIMESTAMP '2026-03-02 00:00:00'
+                     AT TIME ZONE 'America/Sao_Paulo')
 ```
+
+O cast direto `criado_em::date` depende do parâmetro `TimeZone` da sessão;
+não é imutável e o PostgreSQL rejeita um índice sobre essa expressão.
+Quando a consulta por data local justificar um índice de expressão, fixe o
+fuso no índice e repita a mesma expressão no predicado:
+
+```sql
+CREATE INDEX ix_pedido_data_local
+    ON pedido (((criado_em AT TIME ZONE 'America/Sao_Paulo')::date));
+
+SELECT id, criado_em, total
+FROM pedido
+WHERE (criado_em AT TIME ZONE 'America/Sao_Paulo')::date = DATE '2026-03-01';
+```
+
+As duas consultas selecionam o mesmo dia de negócio, independentemente do
+fuso da sessão. O intervalo é mais flexível para diferentes fusos; o índice
+de expressão ocupa espaço, exige manutenção e atende o fuso escolhido.
+Não altere artificialmente a classificação de uma função para
+`IMMUTABLE`. O laboratório compara os registros e permite inspecionar os
+planos; a escolha efetiva do índice depende do otimizador.
 
 Índice composto não é a soma de índices simples. Para o B-tree PostgreSQL
 `(tenant_id, status, criado_em DESC)`, igualdades nas colunas iniciais e faixa na
@@ -492,6 +515,11 @@ planos do PostgreSQL.
 - [Index types](https://www.postgresql.org/docs/current/indexes-types.html) e
   [multicolumn indexes](https://www.postgresql.org/docs/current/indexes-multicolumn.html)
   — PostgreSQL 18, estruturas e ordem das colunas, acesso em 18 novembro 2026.
+- [CREATE INDEX](https://www.postgresql.org/docs/current/sql-createindex.html)
+  — exigência de imutabilidade das expressões de índices, acesso em 25 dezembro 2026.
+- [Date/Time Types](https://www.postgresql.org/docs/current/datatype-datetime.html)
+  e [Date/Time Functions and Operators](https://www.postgresql.org/docs/current/functions-datetime.html)
+  — `timestamptz` e conversões de fuso, acesso em 25 dezembro 2026.
 - [Using `EXPLAIN`](https://www.postgresql.org/docs/current/using-explain.html)
   — PostgreSQL 18, planos estimados e medidos, acesso em 18 novembro 2026.
 - [Transaction locking and row versioning guide](https://learn.microsoft.com/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide)

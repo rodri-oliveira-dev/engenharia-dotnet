@@ -236,7 +236,7 @@ como dado atual sem comunicar semântica.
 
 ## Laboratório e testes
 
-O laboratório usa EF Core 10 com SQLite em memória. Os testes demonstram estado
+O laboratório usa EF Core 11 com SQLite em memória. Os testes demonstram estado
 e Outbox atômicos, falha de publicação mantendo pendência e duplicata produzindo
 um único efeito:
 

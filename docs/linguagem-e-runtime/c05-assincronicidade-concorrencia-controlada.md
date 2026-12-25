@@ -537,7 +537,7 @@ O laboratório em `exemplos/c05-assincronismo-concorrencia/` contém:
 - **Exemplo F:** cache com conclusão síncrona apropriada para `ValueTask<T>` e
   operação remota que permanece `Task<T>`.
 
-O projeto usa o SDK .NET 10 fixado no `global.json`, não requer serviços externos
+O projeto usa o SDK .NET 11 fixado no `global.json`, não requer serviços externos
 e pode ser verificado com:
 
 ```bash
@@ -550,7 +550,7 @@ superioridade de performance.
 
 ### Compatibilidade das APIs
 
-O laboratório usa .NET 10. Para projetos em versões anteriores, os pontos de
+O laboratório usa .NET 11. Para projetos em versões anteriores, os pontos de
 corte relevantes são:
 
 - `IAsyncEnumerable<T>` e as interfaces de async streams fazem parte do .NET

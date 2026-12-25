@@ -9,7 +9,7 @@
 > Core](../aplicacoes-e-dados/c08-consultas-ef-core.md) e
 > [C23 — Testes orientados a comportamento e risco](c23-testes-comportamento-risco.md).
 >
-> **Última revisão:** 2026-11-18
+> **Última revisão:** 2026-12-25
 
 Testes de integração encontram defeitos que dublês não representam: SQL inválido,
 collation, constraint, serialização, configuração do pipeline, protocolo e ciclo
@@ -246,7 +246,7 @@ concorrência, caracterize invariantes e eventos, não uma ordem de scheduling.
 
 ## Como executar o laboratório
 
-O SDK é o .NET 10 fixado em `global.json`. Os exemplos A–H estão em
+O SDK é o .NET 11 fixado em `global.json`. Os exemplos A–H estão em
 `exemplos/c23-c25-testes/`. NSubstitute existe somente para demonstrar matchers e
 interações; SQLite/Npgsql exercitam bancos; `WebApplicationFactory` hospeda a API;
 Testcontainers gerencia PostgreSQL. Nenhum serviço externo é chamado.

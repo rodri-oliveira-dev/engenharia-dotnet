@@ -635,7 +635,7 @@ dessas camadas “resolve” prompt injection isoladamente.
 
 ## Laboratório defensivo
 
-O projeto [c26-seguranca](../../exemplos/c26-seguranca/) usa .NET 10, ASP.NET Core
+O projeto [c26-seguranca](../../exemplos/c26-seguranca/) usa .NET 11, ASP.NET Core
 TestServer, chave RSA efêmera e SQLite em memória. Não acessa rede, não contém
 credencial e não emite tokens para uso externo.
 

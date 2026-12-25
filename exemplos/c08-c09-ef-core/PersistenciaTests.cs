@@ -101,6 +101,47 @@ public sealed class PersistenciaTests
         Assert.Contains("LIMIT", sql, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData(1, 1, 1)]
+    [InlineData(1, 2, 2)]
+    [InlineData(2, 2, 1)]
+    [InlineData(3, 1, 0)]
+    public async Task Filtro_ordem_e_limite_sao_equivalentes_com_dados_estaveis(
+        int idMinimo, int limite, int quantidadeEsperada)
+    {
+        await using var banco = await BancoDeTeste.CriarAsync();
+        await using var context = banco.NovoContexto();
+
+        banco.Contador.Zerar();
+        var noBanco = await context.Pedidos
+            .AsNoTracking()
+            .Where(pedido => pedido.Id >= idMinimo)
+            .OrderBy(pedido => pedido.Id)
+            .Take(limite)
+            .ToListAsync();
+        var sqlNoBanco = Assert.Single(banco.Contador.Comandos);
+        Assert.Contains("WHERE", sqlNoBanco, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ORDER BY", sqlNoBanco, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("LIMIT", sqlNoBanco, StringComparison.OrdinalIgnoreCase);
+
+        banco.Contador.Zerar();
+        var todos = await context.Pedidos.AsNoTracking().ToListAsync();
+        var emMemoria = todos
+            .Where(pedido => pedido.Id >= idMinimo)
+            .OrderBy(pedido => pedido.Id)
+            .Take(limite)
+            .ToList();
+        var sqlEmMemoria = Assert.Single(banco.Contador.Comandos);
+        Assert.DoesNotContain("WHERE", sqlEmMemoria, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ORDER BY", sqlEmMemoria, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("LIMIT", sqlEmMemoria, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, todos.Count);
+        Assert.Equal(quantidadeEsperada, noBanco.Count);
+        Assert.Equal(
+            noBanco.Select(pedido => pedido.Id),
+            emMemoria.Select(pedido => pedido.Id));
+    }
+
     [Fact]
     public async Task Conflito_otimista_pode_ser_mesclado_com_valores_do_banco()
     {

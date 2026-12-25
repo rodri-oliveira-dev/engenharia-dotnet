@@ -7,7 +7,7 @@
 >
 > **Pré-requisitos:** [C01 — Tipos, identidade e modelagem em C#](c01-tipos-identidade-modelagem.md).
 >
-> **Última revisão:** 2026-11-18
+> **Última revisão:** 2026-12-25
 
 Uma coleção não é apenas um recipiente. Ela define quais operações são naturais,
 quais invariantes precisam ser mantidas e quanto trabalho e memória uma consulta
@@ -369,7 +369,7 @@ materialização, parada antecipada e relações com `HashSet` e `Lookup`.
 dotnet test exemplos/c03-colecoes-linq/C03.ColecoesLinq.Tests.csproj
 ```
 
-Ele usa .NET 10 e não mede velocidade. Os testes provam comportamento e
+Ele usa .NET 11 e não mede velocidade. Os testes provam comportamento e
 pré-condições; a decisão de performance requer dados do ambiente de destino.
 
 ## Relação com outros capítulos
