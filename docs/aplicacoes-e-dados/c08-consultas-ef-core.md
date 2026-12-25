@@ -8,7 +8,7 @@
 > **Pré-requisitos:** [C03 — Coleções, LINQ e execução diferida](../linguagem-e-runtime/c03-colecoes-linq-execucao-diferida.md).
 > [C10 — Fundamentos de persistência SQL e NoSQL](c10-fundamentos-persistencia-sql-nosql.md).
 >
-> **Última revisão:** 2026-11-20
+> **Última revisão:** 2026-12-25
 
 Uma expressão LINQ curta pode significar uma consulta seletiva, dezenas de
 round trips ou uma junção que multiplica linhas. O código C# não revela sozinho
@@ -57,16 +57,30 @@ Depois de `AsEnumerable`, operadores de `Enumerable` executam em .NET. Depois de
 
 <!-- snippet-csharp: id=c08-02; categoria=contexto -->
 ```csharp
-// Filtra e limita no banco.
-var corretos = await context.Pedidos
-    .Where(pedido => pedido.Status == status)
+// Filtra, ordena e limita no banco.
+var noBanco = await context.Pedidos
+    .AsNoTracking()
+    .Where(pedido => pedido.Id >= idMinimo)
+    .OrderBy(pedido => pedido.Id)
     .Take(100)
     .ToListAsync();
 
-// Materializa todos e só então filtra em memória.
-var todos = await context.Pedidos.ToListAsync();
-var caros = todos.Where(pedido => pedido.Total >= minimo).Take(100);
+// Materializa todos e só então filtra, ordena e limita em memória.
+var todos = await context.Pedidos.AsNoTracking().ToListAsync();
+var emMemoria = todos
+    .Where(pedido => pedido.Id >= idMinimo)
+    .OrderBy(pedido => pedido.Id)
+    .Take(100)
+    .ToList();
 ```
+
+Com os mesmos dados, predicado numérico e ordem total por identificador único,
+as duas variantes selecionam os mesmos pedidos na mesma ordem. A segunda
+transfere e materializa todos antes do filtro; a primeira limita o resultado
+no banco. O laboratório verifica essa equivalência com SQLite e inspeciona os
+comandos executados. Leituras em instantes diferentes podem observar mudanças
+concorrentes; filtros de texto também podem ter semânticas diferentes por
+collation. Não presuma equivalência para qualquer expressão ou provider.
 
 A segunda forma pode ser deliberada para uma entrada comprovadamente pequena e
 uma função sem tradução, mas a fronteira precisa ser visível. Não use

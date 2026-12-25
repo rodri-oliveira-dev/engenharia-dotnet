@@ -191,6 +191,8 @@ Rollback
 Roundtrip
 Runtime
 Sadalage
+Savepoint
+savepoint
 Schwentner
 SDK
 SDKs

@@ -7,7 +7,7 @@
 >
 > **Pré-requisitos:** [C02 — Nulabilidade, falhas e exceções](../linguagem-e-runtime/c02-nulabilidade-falhas-excecoes.md).
 >
-> **Última revisão:** 2026-11-18
+> **Última revisão:** 2026-12-25
 
 Uma aplicação ASP.NET Core não é apenas um conjunto de endpoints. O container de
 injeção de dependência define quanto tempo objetos e recursos permanecem vivos;
@@ -336,7 +336,7 @@ dotnet test exemplos/c06-c07-aspnet-core/C06C07.AspNetCore.Tests.csproj
 dotnet run --project exemplos/c06-c07-aspnet-core/C06C07.AspNetCore.csproj
 ```
 
-O projeto usa .NET 10. O teste de integração usa `TestServer`, sem abrir porta e
+O projeto usa .NET 11. O teste de integração usa `TestServer`, sem abrir porta e
 sem serviço externo. `AddDistributedMemoryCache` existe apenas como substituto
 didático da abstração; não oferece distribuição entre processos.
 

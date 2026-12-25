@@ -9,7 +9,7 @@
 > [C10 — Fundamentos de persistência SQL e NoSQL](../aplicacoes-e-dados/c10-fundamentos-persistencia-sql-nosql.md)
 > e [C15 — Comunicação entre serviços e mensageria resiliente](c15-comunicacao-mensageria-resiliente.md).
 >
-> **Última revisão:** 2026-11-18
+> **Última revisão:** 2026-12-25
 
 Salvar um pedido e publicar seu evento são duas escritas em sistemas diferentes.
 Nenhuma ordem remove todas as janelas de falha: salvar primeiro pode perder o
@@ -84,10 +84,11 @@ tentativas e tempo entre ocorrência e publicação.
 
 ## Consumidor idempotente
 
-O consumidor do laboratório abre transação, verifica `MensagemProcessada`,
-aplica a projeção e grava o identificador antes do commit. A chave primária em
-`MessageId` protege corridas; em produção, trate violação única concorrente como
-duplicata segura.
+O consumidor do laboratório SQLite abre uma transação, verifica
+`MensagemProcessada`, aplica a projeção e grava o identificador antes do commit.
+A chave primária em `MensagemId` protege o estado persistido contra duplicidade.
+O trecho ilustra o caso sem disputa concorrente; a consulta prévia não arbitra
+a corrida nem substitui a restrição de unicidade.
 
 <!-- snippet-csharp: id=c16-01; categoria=contexto -->
 ```csharp
@@ -100,6 +101,22 @@ db.MensagensProcessadas.Add(new MensagemProcessada(mensagemId, relogio.GetUtcNow
 await db.SaveChangesAsync(ct);
 await tx.CommitAsync(ct);
 ```
+
+No PostgreSQL, sob `READ COMMITTED`, uma alternativa é tentar registrar primeiro
+a chave da Inbox com `INSERT ... ON CONFLICT (message_id) DO NOTHING`. Se inserir
+uma linha, aplique o efeito local e confirme ambos na mesma transação. Se não
+inserir, consulte o registro confirmado em uma nova instrução, valide a intenção
+e encerre a transação sem repetir o efeito. Uma ausência inesperada ou falha de
+serialização exige nova decisão; não confirme a mensagem automaticamente.
+
+Se for usado um `INSERT` sem tratamento de conflito e ocorrer uma violação de
+unicidade, o PostgreSQL deixa a transação em estado abortado. Faça rollback
+completo (e consulte por uma nova transação/contexto) ou restaure um savepoint
+criado antes da tentativa, descartando também os efeitos locais não confirmados.
+Confirme que a restrição violada é precisamente a da Inbox e que o registro
+anterior é compatível com a intenção. Não trate toda `DbUpdateException` como
+duplicata: outras constraints ou falhas de persistência precisam ser propagadas.
+O ack só ocorre após confirmar o efeito ou verificar a duplicata já confirmada.
 
 Se o efeito for um e-mail ou chamada externa, o registro local não torna o
 efeito atômico. Use chave idempotente aceita pelo provedor, uma segunda Outbox ou
@@ -219,7 +236,7 @@ como dado atual sem comunicar semântica.
 
 ## Laboratório e testes
 
-O laboratório usa EF Core 10 com SQLite em memória. Os testes demonstram estado
+O laboratório usa EF Core 11 com SQLite em memória. Os testes demonstram estado
 e Outbox atômicos, falha de publicação mantendo pendência e duplicata produzindo
 um único efeito:
 
@@ -262,3 +279,7 @@ executar dois workers e validar migração/índices.
 - [Duplicate detection](https://learn.microsoft.com/azure/service-bus-messaging/duplicate-detection)
   — documentação Azure Service Bus; deduplicação do broker é limitada por janela
   e não substitui consumidor idempotente, acesso em 18 novembro 2026.
+- [PostgreSQL — INSERT e ON CONFLICT](https://www.postgresql.org/docs/current/sql-insert.html)
+  — conflito de unicidade e inserção condicional, acesso em 25 dezembro 2026.
+- [PostgreSQL — ROLLBACK TO SAVEPOINT](https://www.postgresql.org/docs/current/sql-rollback-to.html)
+  — recuperação de transação após erro, acesso em 25 dezembro 2026.

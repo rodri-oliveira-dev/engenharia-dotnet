@@ -8,7 +8,7 @@
 >
 > **Pré-requisitos:** [C01 — Tipos, identidade e modelagem em C#](c01-tipos-identidade-modelagem.md).
 >
-> **Última revisão:** 2026-11-18
+> **Última revisão:** 2026-12-25
 
 Falhas de referência nula raramente começam na linha que lança
 `NullReferenceException`. Elas começam quando uma API não informa se um valor
@@ -410,7 +410,7 @@ produzido por `[NotNullWhen(true)]`.
 dotnet test exemplos/c02-nulabilidade/C02.Nulabilidade.Tests.csproj
 ```
 
-O projeto usa .NET 10, não acessa serviços externos e testa apenas contratos
+O projeto usa .NET 11, não acessa serviços externos e testa apenas contratos
 locais. Desserializadores, ORMs e APIs HTTP exigem testes de integração próprios.
 
 ## Relação com outros capítulos

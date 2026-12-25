@@ -16,6 +16,7 @@ public static class AplicacaoSegura
 {
     public const string Issuer = "https://identity.example.invalid";
     public const string Audience = "engenharia-dotnet-api";
+    public const string AccessTokenType = "at+jwt";
     public const string LerRelatorios = "relatorios:ler";
     public const string EditarDocumentos = "documentos:editar";
 
@@ -42,6 +43,8 @@ public static class AplicacaoSegura
                     RequireSignedTokens = true,
                     ValidateIssuerSigningKey = true,
                     IssuerSigningKey = signingKey,
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
+                    ValidTypes = [AccessTokenType],
                     ClockSkew = TimeSpan.FromSeconds(30),
                     NameClaimType = "sub",
                     RoleClaimType = "role"

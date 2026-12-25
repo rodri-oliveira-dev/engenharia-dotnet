@@ -74,6 +74,87 @@ public static class ProcessamentoAssincrono
         await Task.WhenAll(tarefas);
     }
 
+    public static async Task ProcessarPorConclusaoAsync<T, TResult>(
+        IEnumerable<T> itens,
+        Func<T, CancellationToken, Task<TResult>> consultarAsync,
+        Func<TResult, CancellationToken, Task> publicarAsync,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(itens);
+        ArgumentNullException.ThrowIfNull(consultarAsync);
+        ArgumentNullException.ThrowIfNull(publicarAsync);
+
+        static Task<TResultado> IniciarConsulta<TResultado>(
+            Func<Task<TResultado>> consultar)
+        {
+            try
+            {
+                return consultar();
+            }
+            catch (OperationCanceledException ex) when (ex.CancellationToken.IsCancellationRequested)
+            {
+                return Task.FromCanceled<TResultado>(ex.CancellationToken);
+            }
+            catch (Exception ex)
+            {
+                return Task.FromException<TResultado>(ex);
+            }
+        }
+
+        using var encerramento = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken);
+        var itensMaterializados = itens.ToArray();
+        var pendentes = itensMaterializados
+            .Select(item => IniciarConsulta(() => consultarAsync(item, encerramento.Token)))
+            .ToList();
+
+        Task? operacaoAtual = null;
+        try
+        {
+            while (pendentes.Count > 0)
+            {
+                var concluida = await Task.WhenAny(pendentes);
+                pendentes.Remove(concluida);
+
+                operacaoAtual = concluida;
+                var resposta = await concluida;
+                operacaoAtual = null;
+                operacaoAtual = publicarAsync(resposta, encerramento.Token);
+                await operacaoAtual;
+                operacaoAtual = null;
+            }
+        }
+        catch (Exception primaria)
+        {
+            var falhas = operacaoAtual?.Exception?.InnerExceptions.ToList()
+                ?? new List<Exception> { primaria };
+            try
+            {
+                await encerramento.CancelAsync();
+            }
+            catch (Exception falhaDeCancelamento)
+            {
+                falhas.Add(falhaDeCancelamento);
+            }
+
+            var restantes = Task.WhenAll(pendentes);
+            try
+            {
+                await restantes;
+            }
+            catch
+            {
+                if (restantes.Exception is { } agregada)
+                    falhas.AddRange(agregada.InnerExceptions);
+            }
+
+            if (falhas.Count > 1)
+                throw new AggregateException(falhas);
+
+            throw;
+        }
+    }
+
     public static async Task<IReadOnlyList<TResult>> ProcessarComChannelAsync<T, TResult>(
         IEnumerable<T> itens,
         int capacidade,

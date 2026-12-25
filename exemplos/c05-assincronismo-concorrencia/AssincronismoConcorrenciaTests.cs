@@ -159,6 +159,150 @@ public sealed class AssincronismoConcorrenciaTests
         await pendente.Task;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhenAny_aguarda_consulta_restante_apos_falha(bool falharNaPublicacao)
+    {
+        var primeira = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelamentoObservado = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var liberarEncerramento = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var falha = new InvalidOperationException("falha primária");
+
+        async Task<int> ConsultarAsync(int item, CancellationToken token)
+        {
+            if (item == 1)
+                return await primeira.Task;
+
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return item;
+            }
+            finally
+            {
+                cancelamentoObservado.TrySetResult();
+                await liberarEncerramento.Task;
+            }
+        }
+
+        var processamento = ProcessamentoAssincrono.ProcessarPorConclusaoAsync(
+            new[] { 1, 2 },
+            ConsultarAsync,
+            (_, _) => falharNaPublicacao ? Task.FromException(falha) : Task.CompletedTask);
+
+        try
+        {
+            if (falharNaPublicacao)
+                primeira.SetResult(1);
+            else
+                primeira.SetException(falha);
+
+            await cancelamentoObservado.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(processamento.IsCompleted);
+        }
+        finally
+        {
+            liberarEncerramento.TrySetResult();
+        }
+
+        var observada = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => processamento.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Same(falha, observada);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhenAny_preserva_todas_as_falhas_da_operacao_atual(bool falharNaPublicacao)
+    {
+        var primeira = new InvalidOperationException("primeira");
+        var segunda = new ArgumentException("segunda");
+
+        var processamento = ProcessamentoAssincrono.ProcessarPorConclusaoAsync<int, int[]>(
+            new[] { 1 },
+            (_, _) => falharNaPublicacao
+                ? Task.FromResult(new[] { 1 })
+                : Task.WhenAll(Task.FromException<int>(primeira), Task.FromException<int>(segunda)),
+            (_, _) => falharNaPublicacao
+                ? Task.WhenAll(Task.FromException(primeira), Task.FromException(segunda))
+                : Task.CompletedTask);
+
+        var observada = await Assert.ThrowsAsync<AggregateException>(() => processamento);
+        Assert.Equal(2, observada.InnerExceptions.Count);
+        Assert.Contains(primeira, observada.InnerExceptions);
+        Assert.Contains(segunda, observada.InnerExceptions);
+    }
+
+    [Fact]
+    public async Task WhenAny_preserva_falhas_multiplas_das_consultas_restantes()
+    {
+        var primaria = new InvalidOperationException("primária");
+        var secundaria = new ArgumentException("secundária");
+        var terciaria = new FormatException("terciária");
+
+        var processamento = ProcessamentoAssincrono.ProcessarPorConclusaoAsync<int, int[]>(
+            new[] { 1, 2 },
+            (item, _) => item == 1
+                ? Task.FromException<int[]>(primaria)
+                : Task.WhenAll(
+                    Task.FromException<int>(secundaria),
+                    Task.FromException<int>(terciaria)),
+            (_, _) => Task.CompletedTask);
+
+        var observada = await Assert.ThrowsAsync<AggregateException>(() => processamento);
+        Assert.Equal(3, observada.InnerExceptions.Count);
+        Assert.Contains(primaria, observada.InnerExceptions);
+        Assert.Contains(secundaria, observada.InnerExceptions);
+        Assert.Contains(terciaria, observada.InnerExceptions);
+    }
+
+    [Fact]
+    public async Task WhenAny_falha_sincrona_cancela_e_aguarda_outras_consultas()
+    {
+        var falha = new InvalidOperationException("falha síncrona");
+        var encerrada = false;
+
+        async Task<int> AguardarCancelamento(CancellationToken token)
+        {
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return 2;
+            }
+            finally
+            {
+                encerrada = true;
+            }
+        }
+
+        var processamento = ProcessamentoAssincrono.ProcessarPorConclusaoAsync<int, int>(
+            new[] { 1, 2 },
+            (item, token) => item == 1 ? throw falha : AguardarCancelamento(token),
+            (_, _) => Task.CompletedTask);
+
+        var observada = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => processamento.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Same(falha, observada);
+        Assert.True(encerrada);
+    }
+
+    [Fact]
+    public async Task Channel_concluido_drena_a_ultima_mensagem_e_termina()
+    {
+        var canal = Channel.CreateBounded<int>(1);
+        await canal.Writer.WriteAsync(42);
+        canal.Writer.Complete();
+
+        var recebidos = new List<int>();
+        using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await foreach (var item in canal.Reader.ReadAllAsync(prazo.Token))
+            recebidos.Add(item);
+
+        Assert.Equal(new[] { 42 }, recebidos);
+        Assert.True(canal.Reader.Completion.IsCompletedSuccessfully);
+    }
+
     [Fact]
     public async Task Channel_limitado_aplica_backpressure_ao_produtor()
     {

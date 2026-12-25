@@ -10,7 +10,7 @@
 > [C15 — Comunicação entre serviços e mensageria resiliente](../sistemas-distribuidos/c15-comunicacao-mensageria-resiliente.md)
 > e [C26 — Segurança nas fronteiras da aplicação](../qualidade-e-seguranca/c26-seguranca-fronteiras-aplicacao.md).
 >
-> **Última revisão:** 2026-11-20
+> **Última revisão:** 2026-12-25
 
 Monitoramento responde perguntas conhecidas: a taxa de erro ultrapassou o limite?
 Há fila acumulada? Observabilidade é a capacidade de investigar estados internos a
@@ -211,7 +211,7 @@ exporter e preserve propagação mesmo quando um span não é gravado. “100% e
 ## OpenTelemetry em ASP.NET Core
 
 O laboratório [C27/C28](../../exemplos/c27-c28-observabilidade/) usa OpenTelemetry
-.NET 1.21.0 e .NET 11. Ele demonstra:
+.NET 1.22.0 e .NET 11. Ele demonstra:
 
 - logs JSON estruturados com `EventId`, scopes e exceção sem payload sensível;
 - spans automáticos de ASP.NET Core e `HttpClient`, além de span de domínio;

@@ -24,7 +24,8 @@ public static class Processamento
         var primeiroSeparador = linha.IndexOf('|');
         var ultimoSeparador = linha.LastIndexOf('|');
 
-        if (primeiroSeparador <= 0 || ultimoSeparador <= primeiroSeparador)
+        if (primeiroSeparador < 0 || ultimoSeparador <= primeiroSeparador ||
+            linha[(primeiroSeparador + 1)..ultimoSeparador].IndexOf('|') >= 0)
             throw new FormatException("A linha deve ter três campos.");
 
         var id = linha[..primeiroSeparador];

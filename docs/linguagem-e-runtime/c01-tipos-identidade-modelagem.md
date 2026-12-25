@@ -7,7 +7,7 @@
 >
 > **Pré-requisitos:** nenhum.
 >
-> **Última revisão:** 2026-11-18
+> **Última revisão:** 2026-12-25
 
 Uma escolha de tipo parece local, mas define o que significa copiar, comparar,
 alterar e estender um valor em toda a aplicação. Um identificador de pedido, uma
@@ -427,7 +427,7 @@ por `ref`, boxing para `object` e interface e comparação genérica.
 dotnet test exemplos/c01-tipos-modelagem/C01.TiposModelagem.Tests.csproj
 ```
 
-Ele usa .NET 10, não possui serviços externos e não mede performance. Os testes
+Ele usa .NET 11, não possui serviços externos e não mede performance. Os testes
 demonstram semântica; eventuais custos devem ser medidos no contexto real.
 
 ## Relação com outros capítulos

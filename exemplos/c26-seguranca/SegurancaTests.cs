@@ -133,6 +133,9 @@ public sealed class SegurancaTests : IDisposable
     [InlineData("audience")]
     [InlineData("expired")]
     [InlineData("signature")]
+    [InlineData("algorithm")]
+    [InlineData("type")]
+    [InlineData("missing-type")]
     public async Task Validacao_de_JWT_rejeita_token_invalido(string defect)
     {
         await using var app = await CriarAplicacaoAsync();
@@ -145,6 +148,9 @@ public sealed class SegurancaTests : IDisposable
                 "tenant-a",
                 expires: DateTime.UtcNow.AddMinutes(-2)),
             "signature" => CriarTokenComOutraAssinatura(),
+            "algorithm" => CriarToken("user-a", "tenant-a", algoritmo: SecurityAlgorithms.RsaSha384),
+            "type" => CriarToken("user-a", "tenant-a", tipo: "JWT"),
+            "missing-type" => CriarToken("user-a", "tenant-a", tipo: null),
             _ => throw new ArgumentOutOfRangeException(nameof(defect))
         };
         using var client = CriarCliente(app, token);
@@ -189,7 +195,9 @@ public sealed class SegurancaTests : IDisposable
         string? permission = null,
         string? issuer = null,
         string? audience = null,
-        DateTime? expires = null)
+        DateTime? expires = null,
+        string algoritmo = SecurityAlgorithms.RsaSha256,
+        string? tipo = AplicacaoSegura.AccessTokenType)
     {
         var claims = new List<Claim>
         {
@@ -210,7 +218,12 @@ public sealed class SegurancaTests : IDisposable
             claims,
             notBefore: notBefore,
             expires: expiration,
-            signingCredentials: new SigningCredentials(_key, SecurityAlgorithms.RsaSha256));
+            signingCredentials: new SigningCredentials(_key, algoritmo));
+        if (tipo is null)
+            token.Header.Remove("typ");
+        else
+            token.Header["typ"] = tipo;
+
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
@@ -225,6 +238,7 @@ public sealed class SegurancaTests : IDisposable
             notBefore: DateTime.UtcNow.AddMinutes(-1),
             expires: DateTime.UtcNow.AddMinutes(5),
             signingCredentials: new SigningCredentials(otherKey, SecurityAlgorithms.RsaSha256));
+        token.Header["typ"] = AplicacaoSegura.AccessTokenType;
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
