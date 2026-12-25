@@ -84,13 +84,31 @@ public static class ProcessamentoAssincrono
         ArgumentNullException.ThrowIfNull(consultarAsync);
         ArgumentNullException.ThrowIfNull(publicarAsync);
 
+        static Task<TResultado> IniciarConsulta<TResultado>(
+            Func<Task<TResultado>> consultar)
+        {
+            try
+            {
+                return consultar();
+            }
+            catch (OperationCanceledException ex) when (ex.CancellationToken.IsCancellationRequested)
+            {
+                return Task.FromCanceled<TResultado>(ex.CancellationToken);
+            }
+            catch (Exception ex)
+            {
+                return Task.FromException<TResultado>(ex);
+            }
+        }
+
         using var encerramento = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken);
         var itensMaterializados = itens.ToArray();
         var pendentes = itensMaterializados
-            .Select(async item => await consultarAsync(item, encerramento.Token))
+            .Select(item => IniciarConsulta(() => consultarAsync(item, encerramento.Token)))
             .ToList();
 
+        Task? operacaoAtual = null;
         try
         {
             while (pendentes.Count > 0)
@@ -98,13 +116,18 @@ public static class ProcessamentoAssincrono
                 var concluida = await Task.WhenAny(pendentes);
                 pendentes.Remove(concluida);
 
+                operacaoAtual = concluida;
                 var resposta = await concluida;
-                await publicarAsync(resposta, encerramento.Token);
+                operacaoAtual = null;
+                operacaoAtual = publicarAsync(resposta, encerramento.Token);
+                await operacaoAtual;
+                operacaoAtual = null;
             }
         }
         catch (Exception primaria)
         {
-            var falhas = new List<Exception> { primaria };
+            var falhas = operacaoAtual?.Exception?.InnerExceptions.ToList()
+                ?? new List<Exception> { primaria };
             try
             {
                 await encerramento.CancelAsync();

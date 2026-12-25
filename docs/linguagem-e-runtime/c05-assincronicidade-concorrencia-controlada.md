@@ -175,13 +175,31 @@ aguardadas automaticamente.
 
 <!-- snippet-csharp: id=c05-04; categoria=contexto -->
 ```csharp
+static Task<TResultado> IniciarConsulta<TResultado>(
+    Func<Task<TResultado>> consultar)
+{
+    try
+    {
+        return consultar();
+    }
+    catch (OperationCanceledException ex) when (ex.CancellationToken.IsCancellationRequested)
+    {
+        return Task.FromCanceled<TResultado>(ex.CancellationToken);
+    }
+    catch (Exception ex)
+    {
+        return Task.FromException<TResultado>(ex);
+    }
+}
+
 using var encerramento = CancellationTokenSource.CreateLinkedTokenSource(
     cancellationToken);
 var itens = endpoints.ToArray();
 var pendentes = itens
-    .Select(async endpoint => await ConsultarAsync(endpoint, encerramento.Token))
+    .Select(endpoint => IniciarConsulta(() => ConsultarAsync(endpoint, encerramento.Token)))
     .ToList();
 
+Task? operacaoAtual = null;
 try
 {
     while (pendentes.Count > 0)
@@ -189,13 +207,18 @@ try
         var concluida = await Task.WhenAny(pendentes);
         pendentes.Remove(concluida);
 
+        operacaoAtual = concluida;
         var resposta = await concluida;
-        await PublicarAsync(resposta, encerramento.Token);
+        operacaoAtual = null;
+        operacaoAtual = PublicarAsync(resposta, encerramento.Token);
+        await operacaoAtual;
+        operacaoAtual = null;
     }
 }
 catch (Exception primaria)
 {
-    var falhas = new List<Exception> { primaria };
+    var falhas = operacaoAtual?.Exception?.InnerExceptions.ToList()
+        ?? new List<Exception> { primaria };
     try
     {
         await encerramento.CancelAsync();
@@ -225,15 +248,22 @@ catch (Exception primaria)
 
 Esse padrão processa resultados conforme as consultas terminam, sem garantir
 ordem entre conclusões simultâneas. Ele não limita a concorrência: todas as
-consultas já foram iniciadas. A entrada é materializada antes de iniciar I/O,
-e a lambda assíncrona captura também falhas síncronas de `ConsultarAsync`.
+consultas já foram iniciadas. A entrada é materializada antes de iniciar I/O.
+`IniciarConsulta` preserva a task retornada, inclusive quando ela é uma
+`WhenAll` com várias falhas. Exceções síncronas são convertidas em tasks
+com falha; cancelamentos síncronos com token já cancelado geram tasks
+canceladas.
 
 Se uma consulta ou a publicação falhar, o token vinculado solicita cancelamento
-e o método aguarda todas as consultas restantes. A falha primária é preservada;
-falhas adicionais de execução ou de callbacks de cancelamento são reunidas em
-uma `AggregateException`. O cancelamento das demais consultas, por si só, não
-é uma falha adicional. O encerramento depende de operações cooperativas: um
-token não força uma operação a terminar. O laboratório verifica esse caminho
+e o método aguarda todas as consultas restantes. A task da operação atual
+(consulta ou publicação) é preservada até que seu resultado seja observado,
+pois `await` relança apenas uma das exceções. Quando há falha, examine
+`Exception.InnerExceptions` dessa task e das consultas restantes. Falhas
+adicionais de execução ou de callbacks de cancelamento são reunidas em uma
+`AggregateException`, sem acrescentar novamente a falha primária já contida
+na task. Se houver apenas uma falha, `throw;` a preserva. O cancelamento das
+demais consultas, por si só, não é uma falha adicional. O encerramento depende de operações
+cooperativas: um token não força uma operação a terminar. O laboratório verifica esse caminho
 de falha em `ProcessarPorConclusaoAsync`.
 
 Capturar `Exception` indiscriminadamente em cada camada, registrar e seguir em
