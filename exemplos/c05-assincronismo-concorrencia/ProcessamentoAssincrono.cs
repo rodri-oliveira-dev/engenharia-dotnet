@@ -74,6 +74,64 @@ public static class ProcessamentoAssincrono
         await Task.WhenAll(tarefas);
     }
 
+    public static async Task ProcessarPorConclusaoAsync<T, TResult>(
+        IEnumerable<T> itens,
+        Func<T, CancellationToken, Task<TResult>> consultarAsync,
+        Func<TResult, CancellationToken, Task> publicarAsync,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(itens);
+        ArgumentNullException.ThrowIfNull(consultarAsync);
+        ArgumentNullException.ThrowIfNull(publicarAsync);
+
+        using var encerramento = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken);
+        var itensMaterializados = itens.ToArray();
+        var pendentes = itensMaterializados
+            .Select(async item => await consultarAsync(item, encerramento.Token))
+            .ToList();
+
+        try
+        {
+            while (pendentes.Count > 0)
+            {
+                var concluida = await Task.WhenAny(pendentes);
+                pendentes.Remove(concluida);
+
+                var resposta = await concluida;
+                await publicarAsync(resposta, encerramento.Token);
+            }
+        }
+        catch (Exception primaria)
+        {
+            var falhas = new List<Exception> { primaria };
+            try
+            {
+                await encerramento.CancelAsync();
+            }
+            catch (Exception falhaDeCancelamento)
+            {
+                falhas.Add(falhaDeCancelamento);
+            }
+
+            var restantes = Task.WhenAll(pendentes);
+            try
+            {
+                await restantes;
+            }
+            catch
+            {
+                if (restantes.Exception is { } agregada)
+                    falhas.AddRange(agregada.InnerExceptions);
+            }
+
+            if (falhas.Count > 1)
+                throw new AggregateException(falhas);
+
+            throw;
+        }
+    }
+
     public static async Task<IReadOnlyList<TResult>> ProcessarComChannelAsync<T, TResult>(
         IEnumerable<T> itens,
         int capacidade,

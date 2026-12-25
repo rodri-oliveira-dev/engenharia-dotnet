@@ -11,7 +11,7 @@
 > [C16 — Idempotência e entrega confiável](c16-idempotencia-entrega-confiavel.md)
 > e [C17 — Consistência eventual e sagas](c17-consistencia-eventual-sagas.md).
 >
-> **Última revisão:** 2026-11-18
+> **Última revisão:** 2026-12-25
 
 Microserviços trocam chamadas locais e transações únicas por rede, contratos,
 falhas parciais e operação de vários componentes. Essa troca pode permitir que
@@ -283,23 +283,36 @@ sequenceDiagram
     participant S as Serviço
     participant DB as Banco local
     C->>S: mensagem M / idempotency-key K
-    S->>DB: BEGIN #59; INSERT inbox(K) UNIQUE
+    S->>DB: BEGIN (READ COMMITTED)
+    S->>DB: INSERT inbox(K) ON CONFLICT (K) DO NOTHING
     alt primeira execução
-        DB-->>S: inseriu
-        S->>DB: aplica efeito de negócio
+        DB-->>S: inseriu uma linha
+        S->>DB: aplica efeito local e registra resultado
         S->>DB: COMMIT
         S-->>C: resultado/ack
-    else duplicata
-        DB-->>S: conflito ou 0 linhas
-        S->>DB: lê resultado anterior
-        S-->>C: mesmo resultado/ack sem novo efeito
+    else chave existente
+        DB-->>S: nenhuma linha inserida
+        S->>DB: consulta registro confirmado
+        S->>S: verifica mesma intenção e resultado
+        S->>DB: encerra transação
+        alt duplicata confirmada
+            S-->>C: resultado/ack
+        else registro ausente ou intenção diferente
+            S-->>C: conflito ou falha, sem ack automático
+        end
     end
 ```
 
 Consumidores usam `MessageId` ou uma chave de negócio estável. A deduplicação e
 o efeito devem compartilhar a transação local; “consultar, executar, registrar”
 tem corrida entre consumidores. Uma restrição `UNIQUE` arbitra concorrência no
-banco. Para efeitos externos, grave a intenção local antes e projete um protocolo
+banco. O diagrama ilustra PostgreSQL com conflito tratado pelo comando, sem
+abortar a transação. Uma violação de unicidade lançada como erro exige rollback
+ou recuperação por savepoint antes de consultar novamente; uma chave existente
+com intenção diferente não é uma duplicata válida. Veja as condições e
+alternativas no [C16](c16-idempotencia-entrega-confiavel.md#consumidor-idempotente).
+
+Para efeitos externos, grave a intenção local antes e projete um protocolo
 idempotente com o provedor; a Inbox não desfaz uma cobrança já realizada fora da
 transação.
 

@@ -9,7 +9,7 @@
 > **Pré-requisitos:** [C02 — Nulabilidade, falhas e exceções](c02-nulabilidade-falhas-excecoes.md)
 > e [C03 — Coleções, LINQ e execução diferida](c03-colecoes-linq-execucao-diferida.md).
 >
-> **Última revisão:** 2026-11-18
+> **Última revisão:** 2026-12-25
 
 ## Contexto
 
@@ -175,25 +175,66 @@ aguardadas automaticamente.
 
 <!-- snippet-csharp: id=c05-04; categoria=contexto -->
 ```csharp
-var pendentes = endpoints
-    .Select(endpoint => ConsultarAsync(endpoint, cancellationToken))
+using var encerramento = CancellationTokenSource.CreateLinkedTokenSource(
+    cancellationToken);
+var itens = endpoints.ToArray();
+var pendentes = itens
+    .Select(async endpoint => await ConsultarAsync(endpoint, encerramento.Token))
     .ToList();
 
-while (pendentes.Count > 0)
+try
 {
-    var concluida = await Task.WhenAny(pendentes);
-    pendentes.Remove(concluida);
+    while (pendentes.Count > 0)
+    {
+        var concluida = await Task.WhenAny(pendentes);
+        pendentes.Remove(concluida);
 
-    var resposta = await concluida; // Observa falha ou cancelamento.
-    await PublicarAsync(resposta, cancellationToken);
+        var resposta = await concluida;
+        await PublicarAsync(resposta, encerramento.Token);
+    }
+}
+catch (Exception primaria)
+{
+    var falhas = new List<Exception> { primaria };
+    try
+    {
+        await encerramento.CancelAsync();
+    }
+    catch (Exception falhaDeCancelamento)
+    {
+        falhas.Add(falhaDeCancelamento);
+    }
+
+    var restantes = Task.WhenAll(pendentes);
+    try
+    {
+        await restantes;
+    }
+    catch
+    {
+        if (restantes.Exception is { } agregada)
+            falhas.AddRange(agregada.InnerExceptions);
+    }
+
+    if (falhas.Count > 1)
+        throw new AggregateException(falhas);
+
+    throw;
 }
 ```
 
-Esse padrão processa resultados na ordem de conclusão. Ele não cria limite de
-concorrência: todas as consultas do exemplo já foram iniciadas. Também não deve
-ser usado como timeout abandonando a operação perdedora. Para um timeout
-cancelável, vincule tokens, solicite cancelamento e aguarde o encerramento das
-operações iniciadas.
+Esse padrão processa resultados conforme as consultas terminam, sem garantir
+ordem entre conclusões simultâneas. Ele não limita a concorrência: todas as
+consultas já foram iniciadas. A entrada é materializada antes de iniciar I/O,
+e a lambda assíncrona captura também falhas síncronas de `ConsultarAsync`.
+
+Se uma consulta ou a publicação falhar, o token vinculado solicita cancelamento
+e o método aguarda todas as consultas restantes. A falha primária é preservada;
+falhas adicionais de execução ou de callbacks de cancelamento são reunidas em
+uma `AggregateException`. O cancelamento das demais consultas, por si só, não
+é uma falha adicional. O encerramento depende de operações cooperativas: um
+token não força uma operação a terminar. O laboratório verifica esse caminho
+de falha em `ProcessarPorConclusaoAsync`.
 
 Capturar `Exception` indiscriminadamente em cada camada, registrar e seguir em
 frente converte falhas em estados parcialmente válidos e duplica telemetria.
@@ -347,10 +388,17 @@ var canal = Channel.CreateBounded<Mensagem>(
     });
 
 await canal.Writer.WriteAsync(mensagem, cancellationToken);
+canal.Writer.Complete(); // produtor único: nenhuma outra mensagem será escrita.
 
 await foreach (var item in canal.Reader.ReadAllAsync(cancellationToken))
     await consumidor.ProcessarAsync(item, cancellationToken);
 ```
+
+O trecho usa um produtor, uma única mensagem e capacidade positiva; o consumidor
+drena o buffer e termina porque o writer sinalizou seu encerramento. Para
+múltiplas mensagens, execute produtores e consumidores concorrentemente:
+escrever todo o lote antes de iniciar a leitura pode bloquear quando o buffer
+encher.
 
 As opções `DropNewest`, `DropOldest` e `DropWrite` descartam dados conforme a
 política escolhida. Só são corretas quando perda é parte explícita do contrato e
@@ -483,7 +531,8 @@ O laboratório em `exemplos/c05-assincronismo-concorrencia/` contém:
 - **Exemplo B:** consumo de API externa com `HttpClient` e
   `CancellationToken` propagado;
 - **Exemplo C:** pipeline produtor/consumidor com `Channel<T>` limitado;
-- **Exemplo D:** relançamento com `throw;` e teste da origem da pilha;
+- **Exemplo D:** relançamento com `throw;`, teste da origem da pilha e
+  encerramento das consultas restantes com `Task.WhenAny`;
 - **Exemplo E:** streaming cancelável com `IAsyncEnumerable<T>`;
 - **Exemplo F:** cache com conclusão síncrona apropriada para `ValueTask<T>` e
   operação remota que permanece `Task<T>`.

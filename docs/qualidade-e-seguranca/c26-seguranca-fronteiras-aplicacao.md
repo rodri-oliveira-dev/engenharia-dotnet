@@ -10,7 +10,7 @@
 > [C07 — APIs HTTP e integrações resilientes](../aplicacoes-e-dados/c07-apis-http-integracoes-resilientes.md)
 > e [C23 — Testes orientados a comportamento e risco](c23-testes-comportamento-risco.md).
 >
-> **Última revisão:** 2026-11-18
+> **Última revisão:** 2026-12-25
 
 Segurança não é um middleware isolado nem uma lista encerrada de vulnerabilidades.
 É a preservação de propriedades do sistema diante de erro, abuso e agentes
@@ -192,16 +192,26 @@ options.TokenValidationParameters = new TokenValidationParameters
     RequireExpirationTime = true,
     RequireSignedTokens = true,
     ValidateIssuerSigningKey = true,
+    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
+    ValidTypes = ["at+jwt"],
     ClockSkew = TimeSpan.FromSeconds(30),
     NameClaimType = "sub",
     RoleClaimType = "role"
 };
 ```
 
+O trecho assume um emissor cujo contrato usa RS256 e o tipo `at+jwt` para tokens
+de acesso. `ValidAlgorithms` restringe a assinatura aos algoritmos autorizados;
+`ValidTypes` restringe o header `typ`. Não aceite algoritmos por conveniência e
+não use o tipo isoladamente como prova de finalidade. Valide também audience,
+emissor, claims e regras mutuamente exclusivas entre tokens de acesso, ID Tokens
+e outros tipos. Adapte a lista ao perfil do emissor; nem todo provedor usa
+`at+jwt`, e o laboratório não implementa todo o perfil da RFC 9068.
+
 Em produção, `Authority`/metadata OIDC e JWKS sobre HTTPS normalmente fornecem as
 chaves públicas e sua rotação. Fixar uma chave simétrica no repositório troca o
-problema por um segredo compartilhado de alto impacto. Restrinja algoritmos quando
-o perfil exigir, valide metadados, planeje cache/rotação e não use
+problema por um segredo compartilhado de alto impacto. Mantenha a lista de
+algoritmos autorizados, valide metadados, planeje cache/rotação e não use
 `ValidateIssuer = false` para “resolver” ambiente.
 
 Expiração curta reduz a janela de roubo, mas não equivale a revogação imediata.
@@ -634,7 +644,7 @@ credencial e não emite tokens para uso externo.
 | A. policy-based authorization | fallback policy e `relatorios:ler` em `AplicacaoSegura.cs` |
 | B. recurso por usuário/tenant | `DocumentoAuthorizationHandler`, filtro composto e resposta `404` |
 | C. consulta parametrizada | `RepositorioDocumentos` com parâmetros SQLite |
-| D. JWT | issuer, audience, lifetime, expiração e assinatura validados |
+| D. JWT | issuer, audience, lifetime, expiração, assinatura, algoritmo e tipo validados |
 | E. configuração sensível | fluxo documentado com User Secrets, ambiente e vault, sem valor real |
 | F. erros seguros | `TratadorSeguroDeExcecoes` com Problem Details e `traceId` |
 | G. testes de autorização | autenticação, policy, BOLA, cross-tenant e mass assignment |
@@ -654,7 +664,8 @@ Os testes verificam:
 - outro usuário e outro tenant recebem `404`;
 - campos extras não alteram proprietário/tenant (mass assignment);
 - payload de SQL injection permanece dado e não retorna registro;
-- issuer, audience, expiração e assinatura inválidos retornam `401`;
+- issuer, audience, expiração, assinatura, algoritmo e tipo inválidos retornam
+  `401`;
 - exceção interna vira `500` sem mensagem sensível e com correlação.
 
 O laboratório injeta chave pública diretamente para manter o teste offline. Em
@@ -782,3 +793,8 @@ Complexidade de segurança não testada também cria vulnerabilidade.
   — princípios e regras de proteção de dados pessoais, acesso em 18 novembro 2026.
 - [GitHub Advisory GHSA-2m69-gcr7-jv3q](https://github.com/advisories/GHSA-2m69-gcr7-jv3q)
   — vulnerabilidade transitiva encontrada durante a implementação, acesso em 18 novembro 2026.
+- [JSON Web Token Best Current Practices — RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html)
+  — algoritmos permitidos, tipo e regras de validação mutuamente exclusivas,
+  acesso em 25 dezembro 2026.
+- [JWT Profile for OAuth 2.0 Access Tokens — RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html)
+  — tipo e validação de tokens de acesso, acesso em 25 dezembro 2026.

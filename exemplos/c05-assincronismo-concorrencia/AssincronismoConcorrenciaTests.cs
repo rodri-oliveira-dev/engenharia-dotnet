@@ -159,6 +159,74 @@ public sealed class AssincronismoConcorrenciaTests
         await pendente.Task;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhenAny_aguarda_consulta_restante_apos_falha(bool falharNaPublicacao)
+    {
+        var primeira = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelamentoObservado = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var liberarEncerramento = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var falha = new InvalidOperationException("falha primária");
+
+        async Task<int> ConsultarAsync(int item, CancellationToken token)
+        {
+            if (item == 1)
+                return await primeira.Task;
+
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return item;
+            }
+            finally
+            {
+                cancelamentoObservado.TrySetResult();
+                await liberarEncerramento.Task;
+            }
+        }
+
+        var processamento = ProcessamentoAssincrono.ProcessarPorConclusaoAsync(
+            new[] { 1, 2 },
+            ConsultarAsync,
+            (_, _) => falharNaPublicacao ? Task.FromException(falha) : Task.CompletedTask);
+
+        try
+        {
+            if (falharNaPublicacao)
+                primeira.SetResult(1);
+            else
+                primeira.SetException(falha);
+
+            await cancelamentoObservado.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(processamento.IsCompleted);
+        }
+        finally
+        {
+            liberarEncerramento.TrySetResult();
+        }
+
+        var observada = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => processamento.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Same(falha, observada);
+    }
+
+    [Fact]
+    public async Task Channel_concluido_drena_a_ultima_mensagem_e_termina()
+    {
+        var canal = Channel.CreateBounded<int>(1);
+        await canal.Writer.WriteAsync(42);
+        canal.Writer.Complete();
+
+        var recebidos = new List<int>();
+        using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await foreach (var item in canal.Reader.ReadAllAsync(prazo.Token))
+            recebidos.Add(item);
+
+        Assert.Equal(new[] { 42 }, recebidos);
+        Assert.True(canal.Reader.Completion.IsCompletedSuccessfully);
+    }
+
     [Fact]
     public async Task Channel_limitado_aplica_backpressure_ao_produtor()
     {
