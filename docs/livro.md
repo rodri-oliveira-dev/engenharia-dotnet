@@ -101,6 +101,25 @@ Também é possível iniciar pelo GitHub CLI:
 gh workflow run publicar-livro.yml --ref main
 ~~~
 
+O campo opcional `novidades` recebe o Markdown em português brasileiro com as
+melhorias, correções e capítulos adicionados ou revisados. Informe somente o
+texto. O workflow acrescenta o cabeçalho `## Novidades desta edição` quando há
+conteúdo e gera sempre `## Informações da edição` com a referência do commit,
+as licenças e a verificação dos arquivos.
+
+Para que o [portfólio](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/549)
+consiga exibir as novidades, use parágrafos e listas simples, com ênfase,
+código em linha e links Markdown absolutos em HTTPS. Mantenha o trecho em até
+8 KiB e 80 linhas. Use os mesmos limites nas correções posteriores. Para enviar
+texto multilinha pelo GitHub CLI, passe um objeto JSON com a chave `novidades`
+pela entrada padrão de `gh workflow run publicar-livro.yml --ref main --json`.
+
+Para acrescentar ou corrigir novidades depois da publicação, use a opção de
+editar a release no GitHub. Escreva sob `## Novidades desta edição` e preserve
+a seção técnica, a tag, a data original e os arquivos publicados. Edições com
+notas anteriores podem receber o novo cabeçalho e manter o texto técnico
+existente sob `## Informações da edição`.
+
 O histórico consulta releases públicas com a tag do livro e os dois arquivos.
 Versões de código, testes, rascunhos e publicações incompletas não são
 considerados edições oficiais. Gerações locais sem o JSON de releases

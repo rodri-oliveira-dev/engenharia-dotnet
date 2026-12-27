@@ -2,6 +2,11 @@ name: Publicar livro PDF e EPUB
 
 on:
   workflow_dispatch:
+    inputs:
+      novidades:
+        description: Novidades desta edição em Markdown. Informe o texto sem o cabeçalho.
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -133,8 +138,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          NOVIDADES: ${{ inputs.novidades }}
         run: |
           set -euo pipefail
+          notas=$(mktemp)
+          trap 'rm -f -- "$notas"' EXIT
+          {
+            if [[ -n "${NOVIDADES//[[:space:]]/}" ]]; then
+              printf '## Novidades desta edição\n\n%s\n\n' "$NOVIDADES"
+            fi
+            printf '## Informações da edição\n\n'
+            printf '%s\n' "Edição PDF e EPUB consolidada no commit $GITHUB_SHA. Distribuição gratuita. Conteúdo editorial: CC BY-NC 4.0. Código: MIT. Arquivos com atestação de proveniência e somas SHA-256. Verificação: https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/livro.md#autenticidade-e-procedência"
+          } > "$notas"
           tag="livro-$GITHUB_SHA"
           if reference=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag"); then
             object_type=$(jq -r '.object.type' <<< "$reference")
@@ -165,4 +180,4 @@ jobs:
             dist/livro/engenharia-dotnet.epub.sigstore.json dist/livro/SHA256SUMS \
             --target "$GITHUB_SHA" --latest=false \
             --title "Engenharia .NET | Livro ${GITHUB_SHA:0:12}" \
-            --notes "Edição PDF e EPUB consolidada no commit $GITHUB_SHA. Distribuição gratuita. Conteúdo editorial: CC BY-NC 4.0. Código: MIT. Arquivos com atestação de proveniência e somas SHA-256. Verificação: https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/livro.md#autenticidade-e-procedência"
+            --notes-file "$notas"
