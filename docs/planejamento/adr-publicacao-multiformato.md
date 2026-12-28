@@ -21,6 +21,12 @@ A publicação manual exige a validação dos dois formatos e distribui
 ambos na mesma edição identificada pelo commit. O conteúdo editorial
 continua sob CC BY-NC 4.0 e o código sob MIT.
 
+As novidades opcionais pertencem ao texto da release. O workflow gera um
+cabeçalho para as novidades quando elas são fornecidas e outro para as
+informações técnicas da edição. A interface do GitHub permite corrigir as
+notas existentes. A tag, o commit e os arquivos continuam identificando a
+edição. O [guia de publicação](../livro.md#publicar) documenta o formato.
+
 ## Alternativas
 
 Converter o PDF em EPUB perderia a estrutura original e poderia
